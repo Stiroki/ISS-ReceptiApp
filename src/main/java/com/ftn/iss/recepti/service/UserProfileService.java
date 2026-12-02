@@ -1,58 +1,111 @@
 package com.ftn.iss.recepti.service;
 
-import com.ftn.iss.recepti.dto.AuthDTOs.*;
-import com.ftn.iss.recepti.exception.BadRequestException;
-import com.ftn.iss.recepti.exception.ConflictException;
-import com.ftn.iss.recepti.model.Role;
+import com.ftn.iss.recepti.dto.ProfileDTOs.UpdateProfileRequest;
+import com.ftn.iss.recepti.dto.ProfileDTOs.UserProfileResponse;
+import com.ftn.iss.recepti.exception.ResourceNotFoundException;
 import com.ftn.iss.recepti.model.User;
+import com.ftn.iss.recepti.repository.RecipeRepository;
 import com.ftn.iss.recepti.repository.UserRepository;
-import com.ftn.iss.recepti.security.JwtUtil;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
-public class AuthService {
+public class UserProfileService {
 
-    private final UserRepository userRepo;
-    private final PasswordEncoder encoder;
-    private final JwtUtil jwtUtil;
+    private final UserRepository userRepository;
+    private final RecipeRepository recipeRepository;
+    private final FileStorageService fileStorageService;
 
-    public AuthService(UserRepository userRepo, PasswordEncoder encoder, JwtUtil jwtUtil) {
-        this.userRepo = userRepo;
-        this.encoder = encoder;
-        this.jwtUtil = jwtUtil;
+    public UserProfileService(UserRepository userRepository,
+                              RecipeRepository recipeRepository,
+                              FileStorageService fileStorageService) {
+        this.userRepository = userRepository;
+        this.recipeRepository = recipeRepository;
+        this.fileStorageService = fileStorageService;
     }
 
-    public AuthResponse register(RegisterRequest req) {
-        if (userRepo.existsByUsername(req.username())) {
-            throw new ConflictException("Korisničko ime je već zauzeto.");
-        }
-        if (userRepo.existsByEmail(req.email())) {
-            throw new ConflictException("Mejl adresa je već registrovana.");
-        }
-
-        User user = new User();
-        user.setUsername(req.username());
-        user.setEmail(req.email());
-        user.setPassword(encoder.encode(req.password()));
-        user.setRegion(req.region());
-        user.setRole(Role.USER);
-        user.setProfileImageUrl("https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=300");
-        userRepo.save(user);
-
-        String token = jwtUtil.generateToken(user.getUsername(), user.getRole().name());
-        return new AuthResponse(token, user.getUsername(), user.getRole().name());
+    @Transactional(readOnly = true)
+    public UserProfileResponse getProfileByUsername(String username) {
+        User user = findUserByUsername(username);
+        return mapToResponse(user);
     }
 
-    public AuthResponse login(LoginRequest req) {
-        User user = userRepo.findByUsername(req.username())
-                .orElseThrow(() -> new BadRequestException("Pogrešno korisničko ime ili lozinka."));
+    @Transactional
+    public UserProfileResponse updateProfile(String username, String authenticatedUsername, UpdateProfileRequest req) {
+        verifyOwnership(username, authenticatedUsername);
+        return applyProfileUpdate(username, req);
+    }
 
-        if (!encoder.matches(req.password(), user.getPassword())) {
-            throw new BadRequestException("Pogrešno korisničko ime ili lozinka.");
+    @Transactional
+    public UserProfileResponse updateOwnProfile(String authenticatedUsername, UpdateProfileRequest req) {
+        verifyAuthenticated(authenticatedUsername);
+        return applyProfileUpdate(authenticatedUsername, req);
+    }
+
+    @Transactional
+    public UserProfileResponse uploadAvatar(String username, String authenticatedUsername, MultipartFile file) {
+        verifyOwnership(username, authenticatedUsername);
+        return applyAvatarUpload(username, file);
+    }
+
+    @Transactional
+    public UserProfileResponse uploadOwnAvatar(String authenticatedUsername, MultipartFile file) {
+        verifyAuthenticated(authenticatedUsername);
+        return applyAvatarUpload(authenticatedUsername, file);
+    }
+
+    private UserProfileResponse applyProfileUpdate(String username, UpdateProfileRequest req) {
+        User user = findUserByUsername(username);
+        if (req.region() != null) {
+            user.setRegion(req.region());
         }
+        if (req.bio() != null) {
+            user.setBio(req.bio());
+        }
+        if (req.profileImageUrl() != null && !req.profileImageUrl().isBlank()) {
+            user.setProfileImageUrl(req.profileImageUrl());
+        }
+        return mapToResponse(userRepository.save(user));
+    }
 
-        String token = jwtUtil.generateToken(user.getUsername(), user.getRole().name());
-        return new AuthResponse(token, user.getUsername(), user.getRole().name());
+    private UserProfileResponse applyAvatarUpload(String username, MultipartFile file) {
+        User user = findUserByUsername(username);
+        String imageUrl = fileStorageService.storeImage(file);
+        user.setProfileImageUrl(imageUrl);
+        return mapToResponse(userRepository.save(user));
+    }
+
+    public void verifyOwnership(String targetUsername, String authenticatedUsername) {
+        verifyAuthenticated(authenticatedUsername);
+        if (!authenticatedUsername.equals(targetUsername)) {
+            throw new AccessDeniedException("Nemate dozvolu za izmenu tuđeg profila.");
+        }
+    }
+
+    private void verifyAuthenticated(String authenticatedUsername) {
+        if (authenticatedUsername == null || authenticatedUsername.isBlank()) {
+            throw new AccessDeniedException("Morate biti prijavljeni.");
+        }
+    }
+
+    private User findUserByUsername(String username) {
+        return userRepository.findByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("Korisnik '" + username + "' nije pronađen."));
+    }
+
+    private UserProfileResponse mapToResponse(User user) {
+        long recipesCount = recipeRepository.countByAuthor(user);
+        String roleName = user.getRole() != null ? user.getRole().name() : "USER";
+        return new UserProfileResponse(
+                user.getId(),
+                user.getUsername(),
+                roleName,
+                user.getProfileImageUrl(),
+                user.getRegion(),
+                user.getBio(),
+                recipesCount
+        );
     }
 }
