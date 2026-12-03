@@ -1,4 +1,4 @@
-package com.ftn.mrs.recepti_iss;
+package com.ftn.iss.recepti;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

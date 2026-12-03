@@ -139,7 +139,8 @@ public class DataInitializer implements CommandLineRunner {
                 new RecipeIngredient(palacinke, mlekoIng, 200.0, "mililitar"),
                 new RecipeIngredient(palacinke, jajeIng, 2.0, "komad")
         ));
-
+        hleb.setMainImageUrl("https://images.unsplash.com/photo-1509440159596-0249088772ff?w=600");
+        palacinke.setMainImageUrl("https://images.unsplash.com/photo-1567620905732-2d1ec7ab7445?w=600");
         recipeRepo.saveAll(List.of(hleb, palacinke));
     }
 }

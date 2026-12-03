@@ -47,4 +47,16 @@ public class RecipeHomeController {
     public List<Ingredient> getAllIngredients() {
         return ingredientRepo.findAll();
     }
+
+    @GetMapping("/recipes/search")
+    public List<Recipe> searchRecipes(@RequestParam(required = false) String query) {
+        if (query == null || query.isBlank()) {
+            return recipeHomeService.getLatestRecipes();
+        }
+        String q = query.trim().toLowerCase();
+        return recipeHomeService.getLatestRecipes().stream()
+                .filter(r -> r.getTitle().toLowerCase().contains(q)
+                        || (r.getDishType() != null && r.getDishType().toLowerCase().contains(q)))
+                .toList();
+    }
 }
