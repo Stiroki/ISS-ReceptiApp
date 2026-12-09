@@ -11,5 +11,6 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
     List<Recipe> findByAuthorUsernameOrderByCreatedAtDesc(String username);
     List<Recipe> findAllByOrderByCreatedAtDesc();
     List<Recipe> findByCreatedAtAfterOrderByAverageRatingDescRatingsCountDesc(LocalDateTime since);
+    List<Recipe> findByAuthorIdOrderByCreatedAtDesc(Long authorId);
     long countByAuthor(User author);
 }

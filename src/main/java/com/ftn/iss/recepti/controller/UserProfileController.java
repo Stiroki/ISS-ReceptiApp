@@ -1,6 +1,8 @@
 package com.ftn.iss.recepti.controller;
 
 import com.ftn.iss.recepti.dto.ProfileDTOs.*;
+import com.ftn.iss.recepti.dto.RecipeResponseDTO;
+import com.ftn.iss.recepti.service.RecipeService;
 import com.ftn.iss.recepti.service.UserProfileService;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
@@ -9,14 +11,18 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/users")
 public class UserProfileController {
 
     private final UserProfileService profileService;
+    private final RecipeService recipeService;
 
-    public UserProfileController(UserProfileService profileService) {
+    public UserProfileController(UserProfileService profileService, RecipeService recipeService) {
         this.profileService = profileService;
+        this.recipeService = recipeService;
     }
 
     // Javni pregled profila bilo kog korisnika (vidi se slika, region, biografija i broj recepata)
@@ -43,5 +49,9 @@ public class UserProfileController {
             Authentication auth) {
         profileService.verifyOwnership(auth.getName(), username);
         return ResponseEntity.ok(profileService.uploadOwnAvatar(auth.getName(), file));
+    }
+    @GetMapping("/{id:\\d+}/recipes")
+    public List<RecipeResponseDTO> getUserRecipesById(@PathVariable Long id) {
+        return recipeService.getRecipesByUserId(id);
     }
 }
