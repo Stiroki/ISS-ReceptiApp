@@ -1,13 +1,24 @@
 package com.ftn.iss.recepti.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import lombok.*;
+
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Entity
 @Table(name = "recipes")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class Recipe {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -15,57 +26,122 @@ public class Recipe {
     @Column(nullable = false)
     private String title;
 
-    @ManyToOne(optional = false)
-    @JoinColumn(name = "author_id")
-    private User author;
-
-    // Region autora u trenutku objave recepta (ne menja se kada korisnik promeni region na profilu)
-    @Column(nullable = false)
-    private String authorRegion;
-
-    private String dishType;
-    private int servings;
-    private int totalPrepTimeMinutes;
-    private String mainImageUrl;
-
     @Column(length = 2000)
     private String story;
 
-    private double averageRating;
-    private int ratingsCount;
+    @Column(name = "meal_type")
+    private String mealType;
 
-    @Column(nullable = false)
+    @Column(name = "dish_type")
+    private String dishType;
+
+    @Column(name = "diet_type")
+    private String dietType;
+
+    @Column(name = "servings", nullable = false)
+    @Builder.Default
+    private Integer defaultPortions = 2;
+
+    @Column(name = "total_prep_time_minutes", nullable = false)
+    @Builder.Default
+    private Integer totalDurationMinutes = 30;
+
+    @Column(name = "main_image_url")
+    private String mainImageUrl;
+
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "recipe_additional_images", joinColumns = @JoinColumn(name = "recipe_id"))
+    @Column(name = "image_url")
+    @Builder.Default
+    private List<String> additionalImages = new ArrayList<>();
+
+    @Column(name = "video_url")
+    private String videoUrl;
+
+    @Column(name = "origin_country")
+    private String country;
+
+    @Column(name = "origin_region")
+    private String region;
+
+    @Column(name = "origin_city")
+    private String city;
+
+    @Column(name = "origin_latitude")
+    private Double originLatitude;
+
+    @Column(name = "origin_longitude")
+    private Double originLongitude;
+
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "author_id", nullable = false)
+    private User author;
+
+    @Column(name = "author_region", nullable = false)
+    private String authorRegion;
+
+    @Column(name = "created_at", nullable = false)
+    @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    @Column(name = "average_rating", nullable = false)
+    @Builder.Default
+    private double averageRating = 0.0;
+
+    @Column(name = "ratings_count", nullable = false)
+    @Builder.Default
+    private int ratingsCount = 0;
+
+    @ManyToMany(fetch = FetchType.EAGER)
+    @JoinTable(
+            name = "recipe_allergens",
+            joinColumns = @JoinColumn(name = "recipe_id"),
+            inverseJoinColumns = @JoinColumn(name = "allergen_id")
+    )
+    @Builder.Default
+    private Set<Allergen> allergens = new HashSet<>();
+
     @OneToMany(mappedBy = "recipe", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @Builder.Default
     private List<RecipeIngredient> ingredients = new ArrayList<>();
 
-    public Recipe() {}
+    @OneToMany(mappedBy = "recipe", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @OrderBy("stepOrder ASC")
+    @Builder.Default
+    private List<PreparationStep> steps = new ArrayList<>();
 
-    public Long getId() { return id; }
-    public void setId(Long id) { this.id = id; }
-    public String getTitle() { return title; }
-    public void setTitle(String title) { this.title = title; }
-    public User getAuthor() { return author; }
-    public void setAuthor(User author) { this.author = author; }
-    public String getAuthorRegion() { return authorRegion; }
-    public void setAuthorRegion(String authorRegion) { this.authorRegion = authorRegion; }
-    public String getDishType() { return dishType; }
-    public void setDishType(String dishType) { this.dishType = dishType; }
-    public int getServings() { return servings; }
-    public void setServings(int servings) { this.servings = servings; }
-    public int getTotalPrepTimeMinutes() { return totalPrepTimeMinutes; }
-    public void setTotalPrepTimeMinutes(int totalPrepTimeMinutes) { this.totalPrepTimeMinutes = totalPrepTimeMinutes; }
-    public String getMainImageUrl() { return mainImageUrl; }
-    public void setMainImageUrl(String mainImageUrl) { this.mainImageUrl = mainImageUrl; }
-    public String getStory() { return story; }
-    public void setStory(String story) { this.story = story; }
-    public double getAverageRating() { return averageRating; }
-    public void setAverageRating(double averageRating) { this.averageRating = averageRating; }
-    public int getRatingsCount() { return ratingsCount; }
-    public void setRatingsCount(int ratingsCount) { this.ratingsCount = ratingsCount; }
-    public LocalDateTime getCreatedAt() { return createdAt; }
-    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
-    public List<RecipeIngredient> getIngredients() { return ingredients; }
-    public void setIngredients(List<RecipeIngredient> ingredients) { this.ingredients = ingredients; }
+    @PrePersist
+    private void onCreate() {
+        if (this.createdAt == null) {
+            this.createdAt = LocalDateTime.now();
+        }
+        if (this.authorRegion == null && this.author != null) {
+            this.authorRegion = this.author.getRegion() != null ? this.author.getRegion() : "";
+        }
+        if (this.defaultPortions == null) {
+            this.defaultPortions = 2;
+        }
+        if (this.totalDurationMinutes == null) {
+            this.totalDurationMinutes = 30;
+        }
+    }
+
+    // Alias getteri/setteri za kompatibilnost sa KT1 servisima
+    @JsonIgnore
+    public Integer getServings() {
+        return defaultPortions;
+    }
+
+    public void setServings(Integer servings) {
+        this.defaultPortions = servings;
+    }
+
+    @JsonIgnore
+    public Integer getTotalPrepTimeMinutes() {
+        return totalDurationMinutes;
+    }
+
+    public void setTotalPrepTimeMinutes(Integer totalPrepTimeMinutes) {
+        this.totalDurationMinutes = totalPrepTimeMinutes;
+    }
 }
