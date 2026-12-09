@@ -1,5 +1,6 @@
 package com.ftn.iss.recepti.exception;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
@@ -16,24 +17,30 @@ public class GlobalExceptionHandler {
         return buildProblem(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
-    @ExceptionHandler(BadRequestException.class)
-    public ProblemDetail handleBadRequest(BadRequestException ex) {
+    @ExceptionHandler({BadRequestException.class, IllegalArgumentException.class})
+    public ProblemDetail handleBadRequest(RuntimeException ex) {
         return buildProblem(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
-    @ExceptionHandler(ConflictException.class)
-    public ProblemDetail handleConflict(ConflictException ex) {
-        return buildProblem(HttpStatus.CONFLICT, ex.getMessage());
+    @ExceptionHandler({ConflictException.class, DataIntegrityViolationException.class})
+    public ProblemDetail handleConflict(RuntimeException ex) {
+        String msg = (ex instanceof ConflictException && ex.getMessage() != null)
+                ? ex.getMessage()
+                : "Konflikt podataka u bazi (duplikat ili aktivna referenca).";
+        return buildProblem(HttpStatus.CONFLICT, msg);
     }
 
-    @ExceptionHandler(AccessDeniedException.class)
-    public ProblemDetail handleForbidden(AccessDeniedException ex) {
-        return buildProblem(HttpStatus.FORBIDDEN, "Nemate dozvolu za ovu akciju.");
+    @ExceptionHandler({ForbiddenOperationException.class, AccessDeniedException.class})
+    public ProblemDetail handleForbidden(RuntimeException ex) {
+        String msg = (ex instanceof ForbiddenOperationException && ex.getMessage() != null)
+                ? ex.getMessage()
+                : "Nemate dozvolu za ovu akciju.";
+        return buildProblem(HttpStatus.FORBIDDEN, msg);
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ProblemDetail handleMaxSize(MaxUploadSizeExceededException ex) {
-        return buildProblem(HttpStatus.BAD_REQUEST, "Slika premasuje maksimalnu velicinu od 5MB.");
+        return buildProblem(HttpStatus.BAD_REQUEST, "Fajl premašuje maksimalnu dozvoljenu veličinu.");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
