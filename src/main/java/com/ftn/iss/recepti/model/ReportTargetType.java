@@ -1,4 +1,7 @@
 package com.ftn.iss.recepti.model;
 
-public class ReportTargetType {
+public enum ReportTargetType {
+    RECIPE,
+    COMMENT,
+    IMAGE
 }

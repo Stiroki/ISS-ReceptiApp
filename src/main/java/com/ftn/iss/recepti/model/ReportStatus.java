@@ -1,4 +1,8 @@
 package com.ftn.iss.recepti.model;
 
-public class ReportStatus {
+public enum ReportStatus {
+    NOVA,
+    PRIHVACENA,
+    ODBIJENA,
+    POVUCENA
 }
