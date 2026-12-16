@@ -1,5 +1,6 @@
 package com.ftn.iss.recepti.exception;
 
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
@@ -28,12 +29,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(AccessDeniedException.class)
     public ProblemDetail handleForbidden(AccessDeniedException ex) {
-        return buildProblem(HttpStatus.FORBIDDEN, "Nemate dozvolu za ovu akciju.");
+        String msg = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : "Nemate dozvolu za ovu akciju.";
+        return buildProblem(HttpStatus.FORBIDDEN, msg);
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public ProblemDetail handleMaxSize(MaxUploadSizeExceededException ex) {
-        return buildProblem(HttpStatus.BAD_REQUEST, "Slika premasuje maksimalnu velicinu od 5MB.");
+        return buildProblem(HttpStatus.BAD_REQUEST, "Fajl premašuje maksimalnu dozvoljenu veličinu.");
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -43,6 +47,11 @@ public class GlobalExceptionHandler {
                 .findFirst()
                 .orElse("Neispravni ulazni podaci.");
         return buildProblem(HttpStatus.BAD_REQUEST, msg);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ProblemDetail handleConstraint(ConstraintViolationException ex) {
+        return buildProblem(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
     private ProblemDetail buildProblem(HttpStatus status, String message) {
