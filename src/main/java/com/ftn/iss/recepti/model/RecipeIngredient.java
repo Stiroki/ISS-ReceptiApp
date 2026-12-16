@@ -19,16 +19,22 @@ public class RecipeIngredient {
     @JoinColumn(name = "ingredient_id")
     private Ingredient ingredient;
 
-    private Double amount;
+    @Column(name = "amount")
+    private Double quantity;
+
     private String unit;
+
+    @Column(name = "is_optional")
+    private Boolean isOptional = false;
 
     public RecipeIngredient() {}
 
-    public RecipeIngredient(Recipe recipe, Ingredient ingredient, Double amount, String unit) {
+    public RecipeIngredient(Recipe recipe, Ingredient ingredient, Double quantity, String unit, boolean isOptional) {
         this.recipe = recipe;
         this.ingredient = ingredient;
-        this.amount = amount;
+        this.quantity = quantity;
         this.unit = unit;
+        this.isOptional = isOptional;
     }
 
     public Long getId() { return id; }
@@ -37,8 +43,16 @@ public class RecipeIngredient {
     public void setRecipe(Recipe recipe) { this.recipe = recipe; }
     public Ingredient getIngredient() { return ingredient; }
     public void setIngredient(Ingredient ingredient) { this.ingredient = ingredient; }
-    public Double getAmount() { return amount; }
-    public void setAmount(Double amount) { this.amount = amount; }
+
+    public Double getQuantity() { return quantity; }
+    public void setQuantity(Double quantity) { this.quantity = quantity; }
+
+    public Double getAmount() { return quantity; }
+    public void setAmount(Double amount) { this.quantity = amount; }
+
     public String getUnit() { return unit; }
     public void setUnit(String unit) { this.unit = unit; }
+
+    public boolean isOptional() { return Boolean.TRUE.equals(isOptional); }
+    public void setOptional(boolean optional) { isOptional = optional; }
 }

@@ -1,9 +1,7 @@
 package com.ftn.iss.recepti.controller;
 
 import com.ftn.iss.recepti.dto.RecipeHomeDTOs.PantryRecipeMatchResponse;
-import com.ftn.iss.recepti.model.Ingredient;
 import com.ftn.iss.recepti.model.Recipe;
-import com.ftn.iss.recepti.repository.IngredientRepository;
 import com.ftn.iss.recepti.service.RecipeHomeService;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,11 +12,9 @@ import java.util.List;
 public class RecipeHomeController {
 
     private final RecipeHomeService recipeHomeService;
-    private final IngredientRepository ingredientRepo;
 
-    public RecipeHomeController(RecipeHomeService recipeHomeService, IngredientRepository ingredientRepo) {
+    public RecipeHomeController(RecipeHomeService recipeHomeService) {
         this.recipeHomeService = recipeHomeService;
-        this.ingredientRepo = ingredientRepo;
     }
 
     @GetMapping("/recipes/user/{username}")
@@ -43,11 +39,6 @@ public class RecipeHomeController {
         return recipeHomeService.matchByAvailableIngredients(ingredientIds, maxMissing);
     }
 
-    @GetMapping("/catalogs/ingredients")
-    public List<Ingredient> getAllIngredients() {
-        return ingredientRepo.findAll();
-    }
-
     @GetMapping("/recipes/search")
     public List<Recipe> searchRecipes(@RequestParam(required = false) String query) {
         if (query == null || query.isBlank()) {
@@ -56,7 +47,7 @@ public class RecipeHomeController {
         String q = query.trim().toLowerCase();
         return recipeHomeService.getLatestRecipes().stream()
                 .filter(r -> r.getTitle().toLowerCase().contains(q)
-                        || (r.getDishType() != null && r.getDishType().toLowerCase().contains(q)))
+                        || (r.getDishType() != null && r.getDishType().getName().toLowerCase().contains(q)))
                 .toList();
     }
 }

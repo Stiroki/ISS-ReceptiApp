@@ -14,6 +14,12 @@ public class Ingredient {
     @Column(nullable = false, unique = true)
     private String name;
 
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private IngredientType type = IngredientType.GENERIC;
+
+    private String brand;
+
     @ManyToOne(optional = false)
     private IngredientCategory category;
 
@@ -34,12 +40,31 @@ public class Ingredient {
     public void setId(Long id) { this.id = id; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
+
+    public IngredientType getType() {
+        if (type != null) return type;
+        return branded ? IngredientType.BRANDED : IngredientType.GENERIC;
+    }
+
+    public void setType(IngredientType type) {
+        this.type = type != null ? type : IngredientType.GENERIC;
+        this.branded = (this.type == IngredientType.BRANDED);
+    }
+
+    public String getBrand() { return brand; }
+    public void setBrand(String brand) { this.brand = brand; }
+
     public IngredientCategory getCategory() { return category; }
     public void setCategory(IngredientCategory category) { this.category = category; }
     public String getDefaultUnit() { return defaultUnit; }
     public void setDefaultUnit(String defaultUnit) { this.defaultUnit = defaultUnit; }
-    public boolean isBranded() { return branded; }
-    public void setBranded(boolean branded) { this.branded = branded; }
+
+    public boolean isBranded() { return branded || type == IngredientType.BRANDED; }
+    public void setBranded(boolean branded) {
+        this.branded = branded;
+        this.type = branded ? IngredientType.BRANDED : IngredientType.GENERIC;
+    }
+
     public Set<Allergen> getAllergens() { return allergens; }
     public void setAllergens(Set<Allergen> allergens) { this.allergens = allergens; }
 }
