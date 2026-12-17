@@ -2,7 +2,8 @@ package com.ftn.iss.recepti.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
-import lombok.*;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -26,37 +27,36 @@ public class Recipe {
     @Column(nullable = false)
     private String title;
 
-    @Column(length = 2000)
+    @Column(columnDefinition = "TEXT")
     private String story;
 
-    @Column(name = "meal_type")
-    private String mealType;
-
-    @Column(name = "dish_type")
-    private String dishType;
-
-    @Column(name = "diet_type")
-    private String dietType;
-
     @Column(name = "servings", nullable = false)
-    @Builder.Default
-    private Integer defaultPortions = 2;
+    private Integer defaultPortions = 1;
 
     @Column(name = "total_prep_time_minutes", nullable = false)
-    @Builder.Default
-    private Integer totalDurationMinutes = 30;
+    private Integer totalDurationMinutes = 1;
 
-    @Column(name = "main_image_url")
     private String mainImageUrl;
 
     @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "recipe_additional_images", joinColumns = @JoinColumn(name = "recipe_id"))
     @Column(name = "image_url")
-    @Builder.Default
     private List<String> additionalImages = new ArrayList<>();
 
-    @Column(name = "video_url")
     private String videoUrl;
+
+    private String country;
+    private String region;
+    private String city;
+    private Double originLatitude;
+    private Double originLongitude;
+
+    @Column(nullable = false)
+    private Double averageRating = 0.0;
+
+    @Column(nullable = false)
+    private Integer ratingsCount = 0;
 
     @Column(name = "origin_country")
     private String country;
@@ -84,64 +84,123 @@ public class Recipe {
     @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
 
-    @Column(name = "average_rating", nullable = false)
-    @Builder.Default
-    private double averageRating = 0.0;
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "author_id", nullable = false)
+    private User author;
 
-    @Column(name = "ratings_count", nullable = false)
-    @Builder.Default
-    private int ratingsCount = 0;
+    @Column(nullable = false)
+    private String authorRegion;
 
-    @ManyToMany(fetch = FetchType.EAGER)
-    @JoinTable(
-            name = "recipe_allergens",
-            joinColumns = @JoinColumn(name = "recipe_id"),
-            inverseJoinColumns = @JoinColumn(name = "allergen_id")
-    )
-    @Builder.Default
-    private Set<Allergen> allergens = new HashSet<>();
+    @ManyToOne
+    @JoinColumn(name = "meal_type_id")
+    private MealType mealType;
+
+    @ManyToOne
+    @JoinColumn(name = "dish_type_id")
+    private DishType dishType;
+
+    @ManyToOne
+    @JoinColumn(name = "diet_type_id")
+    private DietType dietType;
 
     @OneToMany(mappedBy = "recipe", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
-    @Builder.Default
+    @Fetch(FetchMode.SUBSELECT)
     private List<RecipeIngredient> ingredients = new ArrayList<>();
 
     @OneToMany(mappedBy = "recipe", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
     @OrderBy("stepOrder ASC")
-    @Builder.Default
     private List<PreparationStep> steps = new ArrayList<>();
 
-    @PrePersist
-    private void onCreate() {
-        if (this.createdAt == null) {
-            this.createdAt = LocalDateTime.now();
-        }
-        if (this.authorRegion == null && this.author != null) {
-            this.authorRegion = this.author.getRegion() != null ? this.author.getRegion() : "";
-        }
-        if (this.defaultPortions == null) {
-            this.defaultPortions = 2;
-        }
-        if (this.totalDurationMinutes == null) {
-            this.totalDurationMinutes = 30;
+    public Recipe() {}
+
+    public void addIngredient(RecipeIngredient ri) {
+        ri.setRecipe(this);
+        this.ingredients.add(ri);
+    }
+
+    public void addStep(PreparationStep step) {
+        step.setRecipe(this);
+        this.steps.add(step);
+    }
+
+    public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
+
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
+
+    public String getStory() { return story; }
+    public void setStory(String story) { this.story = story; }
+
+    public Integer getDefaultPortions() { return defaultPortions; }
+    public void setDefaultPortions(Integer defaultPortions) { this.defaultPortions = defaultPortions; }
+
+    public int getServings() { return defaultPortions != null ? defaultPortions : 1; }
+    public void setServings(int servings) { this.defaultPortions = servings; }
+
+    public Integer getTotalDurationMinutes() { return totalDurationMinutes; }
+    public void setTotalDurationMinutes(Integer totalDurationMinutes) { this.totalDurationMinutes = totalDurationMinutes; }
+
+    public int getTotalPrepTimeMinutes() { return totalDurationMinutes != null ? totalDurationMinutes : 0; }
+    public void setTotalPrepTimeMinutes(int totalPrepTimeMinutes) { this.totalDurationMinutes = totalPrepTimeMinutes; }
+
+    public String getMainImageUrl() { return mainImageUrl; }
+    public void setMainImageUrl(String mainImageUrl) { this.mainImageUrl = mainImageUrl; }
+
+    public List<String> getAdditionalImages() { return additionalImages; }
+    public void setAdditionalImages(List<String> additionalImages) { this.additionalImages = additionalImages; }
+
+    public String getVideoUrl() { return videoUrl; }
+    public void setVideoUrl(String videoUrl) { this.videoUrl = videoUrl; }
+
+    public String getCountry() { return country; }
+    public void setCountry(String country) { this.country = country; }
+
+    public String getRegion() { return region; }
+    public void setRegion(String region) { this.region = region; }
+
+    public String getCity() { return city; }
+    public void setCity(String city) { this.city = city; }
+
+    public Double getOriginLatitude() { return originLatitude; }
+    public void setOriginLatitude(Double originLatitude) { this.originLatitude = originLatitude; }
+
+    public Double getOriginLongitude() { return originLongitude; }
+    public void setOriginLongitude(Double originLongitude) { this.originLongitude = originLongitude; }
+
+    public Double getAverageRating() { return averageRating; }
+    public void setAverageRating(Double averageRating) { this.averageRating = averageRating; }
+
+    public Integer getRatingsCount() { return ratingsCount; }
+    public void setRatingsCount(Integer ratingsCount) { this.ratingsCount = ratingsCount; }
+
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    public User getAuthor() { return author; }
+    public void setAuthor(User author) {
+        this.author = author;
+        if (this.authorRegion == null && author != null) {
+            this.authorRegion = author.getRegion() != null ? author.getRegion() : "Srbija";
         }
     }
 
-    // Alias getteri/setteri za kompatibilnost sa KT1 servisima
-    @JsonIgnore
-    public Integer getServings() {
-        return defaultPortions;
-    }
+    public String getAuthorRegion() { return authorRegion; }
+    public void setAuthorRegion(String authorRegion) { this.authorRegion = authorRegion; }
 
-    public void setServings(Integer servings) {
-        this.defaultPortions = servings;
-    }
+    public MealType getMealType() { return mealType; }
+    public void setMealType(MealType mealType) { this.mealType = mealType; }
 
-    @JsonIgnore
-    public Integer getTotalPrepTimeMinutes() {
-        return totalDurationMinutes;
-    }
+    public DishType getDishType() { return dishType; }
+    public void setDishType(DishType dishType) { this.dishType = dishType; }
 
-    public void setTotalPrepTimeMinutes(Integer totalPrepTimeMinutes) {
-        this.totalDurationMinutes = totalPrepTimeMinutes;
-    }
+    public DietType getDietType() { return dietType; }
+    public void setDietType(DietType dietType) { this.dietType = dietType; }
+
+    public List<RecipeIngredient> getIngredients() { return ingredients; }
+    public void setIngredients(List<RecipeIngredient> ingredients) { this.ingredients = ingredients; }
+
+    public List<PreparationStep> getSteps() { return steps; }
+    public void setSteps(List<PreparationStep> steps) { this.steps = steps; }
 }

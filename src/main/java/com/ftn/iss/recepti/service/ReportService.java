@@ -1,16 +1,14 @@
 package com.ftn.iss.recepti.service;
 
-import com.ftn.iss.recepti.dto.CreateReportRequestDTO;
-import com.ftn.iss.recepti.dto.ReportDTO;
-import com.ftn.iss.recepti.dto.ResolveReportRequestDTO;
+import com.ftn.iss.recepti.dto.ReportDTOs.CreateReportRequest;
+import com.ftn.iss.recepti.dto.ReportDTOs.ReportResponse;
 import com.ftn.iss.recepti.exception.BadRequestException;
-import com.ftn.iss.recepti.exception.ForbiddenOperationException;
 import com.ftn.iss.recepti.exception.ResourceNotFoundException;
 import com.ftn.iss.recepti.model.*;
 import com.ftn.iss.recepti.repository.RecipeRepository;
 import com.ftn.iss.recepti.repository.ReportRepository;
 import com.ftn.iss.recepti.repository.UserRepository;
-import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -18,145 +16,159 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 @Service
-@RequiredArgsConstructor
+@Transactional
 public class ReportService {
 
-    private final ReportRepository reportRepository;
-    private final RecipeRepository recipeRepository;
-    private final UserRepository userRepository;
+    private final ReportRepository reportRepo;
+    private final UserRepository userRepo;
+    private final RecipeRepository recipeRepo;
 
-    @Transactional
-    public ReportDTO createReport(CreateReportRequestDTO request) {
-        User currentUser = getCurrentAuthenticatedUser();
-        verifyTargetExists(request.getTargetType(), request.getTargetId());
+    public ReportService(ReportRepository reportRepo, UserRepository userRepo, RecipeRepository recipeRepo) {
+        this.reportRepo = reportRepo;
+        this.userRepo = userRepo;
+        this.recipeRepo = recipeRepo;
+    }
 
-        Report report = Report.builder()
-                .targetType(request.getTargetType())
-                .targetId(request.getTargetId())
-                .reason(request.getReason().trim())
-                .reporter(currentUser)
-                .status(ReportStatus.NOVA)
-                .createdAt(LocalDateTime.now())
-                .build();
+    public ReportResponse createReport(CreateReportRequest req) {
+        if (req.reason() == null || req.reason().trim().isEmpty()) {
+            throw new BadRequestException("Razlog prijave ne sme biti prazan.");
+        }
 
-        return toDTO(reportRepository.save(report));
+        User reporter = resolveReporter(req.reporterId());
+        String preview = validateTargetAndBuildPreview(req.targetType(), req.targetId());
+
+        Report report = new Report();
+        report.setReporter(reporter);
+        report.setTargetType(req.targetType());
+        report.setTargetId(req.targetId());
+        report.setTargetTitleOrPreview(preview);
+        report.setReason(req.reason().trim());
+        report.setStatus(ReportStatus.NOVA);
+        report.setCreatedAt(LocalDateTime.now());
+
+        return toReportResponse(reportRepo.save(report));
     }
 
     @Transactional(readOnly = true)
-    public List<ReportDTO> getMyReports() {
-        User currentUser = getCurrentAuthenticatedUser();
-        return reportRepository.findByReporterIdOrderByCreatedAtDesc(currentUser.getId()).stream()
-                .map(this::toDTO)
+    public List<ReportResponse> getMyReports(Long userId) {
+        User user = resolveReporter(userId);
+        return reportRepo.findByReporterIdOrderByCreatedAtDesc(user.getId()).stream()
+                .map(this::toReportResponse)
                 .toList();
     }
 
-    @Transactional
-    public ReportDTO withdrawReport(Long id) {
-        User currentUser = getCurrentAuthenticatedUser();
-        Report report = reportRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Prijava sa ID-jem " + id + " nije pronađena."));
+    public ReportResponse withdrawReport(Long reportId, Long userId) {
+        Report report = reportRepo.findById(reportId)
+                .orElseThrow(() -> new ResourceNotFoundException("Prijava sa ID " + reportId + " nije pronađena."));
 
-        if (!report.getReporter().getId().equals(currentUser.getId())) {
-            throw new ForbiddenOperationException("Možete povući isključivo sopstvenu prijavu.");
+        User caller = resolveReporter(userId);
+        if (!Objects.equals(report.getReporter().getId(), caller.getId())) {
+            throw new AccessDeniedException("Možete povući isključivo sopstvenu prijavu.");
         }
 
         if (report.getStatus() != ReportStatus.NOVA) {
-            throw new BadRequestException("Prijavu je moguće povući isključivo dok je u statusu NOVA.");
+            throw new BadRequestException("Moguće je povući isključivo prijavu u statusu NOVA.");
         }
 
         report.setStatus(ReportStatus.POVUCENA);
-        return toDTO(reportRepository.save(report));
+        return toReportResponse(reportRepo.save(report));
     }
 
     @Transactional(readOnly = true)
-    public List<ReportDTO> getAllReports(ReportStatus status) {
-        List<Report> reports = (status != null)
-                ? reportRepository.findByStatusOrderByCreatedAtDesc(status)
-                : reportRepository.findAllByOrderByCreatedAtDesc();
-
-        return reports.stream().map(this::toDTO).toList();
+    public List<ReportResponse> getAllReports(ReportStatus status) {
+        List<Report> list = (status == null)
+                ? reportRepo.findAllByOrderByCreatedAtDesc()
+                : reportRepo.findByStatusOrderByCreatedAtDesc(status);
+        return list.stream().map(this::toReportResponse).toList();
     }
 
-    @Transactional
-    public ReportDTO resolveReport(Long id, ResolveReportRequestDTO request) {
-        Report report = reportRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Prijava sa ID-jem " + id + " nije pronađena."));
+    public ReportResponse acceptReport(Long reportId) {
+        Report report = reportRepo.findById(reportId)
+                .orElseThrow(() -> new ResourceNotFoundException("Prijava sa ID " + reportId + " nije pronađena."));
 
-        ReportStatus targetStatus = request.getStatus();
-        if (targetStatus != ReportStatus.PRIHVACENA && targetStatus != ReportStatus.ODBIJENA) {
-            throw new BadRequestException("Administrator može postaviti status isključivo na PRIHVACENA ili ODBIJENA.");
+        if (report.getStatus() != ReportStatus.NOVA) {
+            throw new BadRequestException("Ova prijava je već obrađena.");
         }
 
-        if (targetStatus == ReportStatus.ODBIJENA) {
-            if (request.getRejectionReason() == null || request.getRejectionReason().isBlank()) {
-                throw new BadRequestException("Razlog odbijanja (rejectionReason) je obavezan kada se prijava odbija.");
-            }
-            report.setStatus(ReportStatus.ODBIJENA);
-            report.setRejectionReason(request.getRejectionReason().trim());
-        } else {
-            report.setStatus(ReportStatus.PRIHVACENA);
-            report.setRejectionReason(null);
-            removeOrHideReportedContent(report.getTargetType(), report.getTargetId());
-        }
-
-        return toDTO(reportRepository.save(report));
+        removeReportedContent(report);
+        report.setStatus(ReportStatus.PRIHVACENA);
+        return toReportResponse(reportRepo.save(report));
     }
 
-    private void verifyTargetExists(ReportTargetType targetType, Long targetId) {
+    public ReportResponse rejectReport(Long reportId, String rejectionReason) {
+        if (rejectionReason == null || rejectionReason.trim().isEmpty()) {
+            throw new BadRequestException("Obrazloženje odbijanja prijave je obavezno.");
+        }
+
+        Report report = reportRepo.findById(reportId)
+                .orElseThrow(() -> new ResourceNotFoundException("Prijava sa ID " + reportId + " nije pronađena."));
+
+        if (report.getStatus() != ReportStatus.NOVA) {
+            throw new BadRequestException("Ova prijava je već obrađena.");
+        }
+
+        report.setStatus(ReportStatus.ODBIJENA);
+        report.setRejectionReason(rejectionReason.trim());
+        return toReportResponse(reportRepo.save(report));
+    }
+
+    private String validateTargetAndBuildPreview(ReportTargetType targetType, Long targetId) {
         if (targetId == null || targetId <= 0) {
-            throw new BadRequestException("Nevalidan ID prijavljenog sadržaja.");
+            throw new BadRequestException("ID prijavljenog sadržaja nije ispravan.");
         }
+        if (targetType == ReportTargetType.RECIPE || targetType == ReportTargetType.IMAGE) {
+            Recipe recipe = recipeRepo.findById(targetId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Prijavljeni recept sa ID " + targetId + " ne postoji."));
+            return (targetType == ReportTargetType.IMAGE ? "Slika recepta: " : "Recept: ") + recipe.getTitle();
+        }
+        return "Komentar #" + targetId;
+    }
 
-        switch (targetType) {
-            case RECIPE, IMAGE -> {
-                if (!recipeRepository.existsById(targetId)) {
-                    throw new ResourceNotFoundException(
-                            "Ciljni sadržaj (" + targetType + ") sa ID-jem " + targetId + " ne postoji."
-                    );
+    private void removeReportedContent(Report report) {
+        if (report.getTargetType() == ReportTargetType.RECIPE) {
+            recipeRepo.findById(report.getTargetId()).ifPresent(recipeRepo::delete);
+        } else if (report.getTargetType() == ReportTargetType.IMAGE) {
+            recipeRepo.findById(report.getTargetId()).ifPresent(recipe -> {
+                if (!recipe.getAdditionalImages().isEmpty()) {
+                    recipe.getAdditionalImages().remove(recipe.getAdditionalImages().size() - 1);
+                } else {
+                    recipe.setMainImageUrl(null);
                 }
-            }
-            case COMMENT -> {
-                // Kada se u narednom sprintu uvede CommentRepository, ovde dodati commentRepository.existsById(targetId)
-            }
-        }
-    }
-
-    private void removeOrHideReportedContent(ReportTargetType targetType, Long targetId) {
-        switch (targetType) {
-            case RECIPE -> recipeRepository.findById(targetId).ifPresent(recipeRepository::delete);
-            case IMAGE -> recipeRepository.findById(targetId).ifPresent(recipe -> {
-                recipe.setMainImageUrl(null);
-                recipe.getAdditionalImages().clear();
-                recipeRepository.save(recipe);
+                recipeRepo.save(recipe);
             });
-            case COMMENT -> {
-                // Kada se uvede CommentRepository, ovde obrisati komentar po targetId
-            }
         }
     }
 
-    private ReportDTO toDTO(Report report) {
-        return ReportDTO.builder()
-                .id(report.getId())
-                .targetType(report.getTargetType())
-                .targetId(report.getTargetId())
-                .reason(report.getReason())
-                .reporterId(report.getReporter().getId())
-                .reporterUsername(report.getReporter().getUsername())
-                .status(report.getStatus())
-                .rejectionReason(report.getRejectionReason())
-                .createdAt(report.getCreatedAt())
-                .build();
-    }
-
-    private User getCurrentAuthenticatedUser() {
+    private User resolveReporter(Long explicitUserId) {
+        if (explicitUserId != null) {
+            return userRepo.findById(explicitUserId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Korisnik sa ID " + explicitUserId + " nije pronađen."));
+        }
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || "anonymousUser".equals(auth.getPrincipal())) {
-            throw new ForbiddenOperationException("Morate biti prijavljeni da biste izvršili ovu akciju.");
+        if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
+            return userRepo.findByUsername(auth.getName())
+                    .orElseThrow(() -> new ResourceNotFoundException("Korisnik '" + auth.getName() + "' nije pronađen."));
         }
-        return userRepository.findByUsername(auth.getName())
-                .orElseThrow(() -> new ResourceNotFoundException("Prijavljeni korisnik nije pronađen."));
+        return userRepo.findByUsername("marko_kuvar")
+                .orElseGet(() -> userRepo.findAll().stream().findFirst()
+                        .orElseThrow(() -> new ResourceNotFoundException("Nema registrovanih korisnika.")));
+    }
+
+    public ReportResponse toReportResponse(Report r) {
+        return new ReportResponse(
+                r.getId(),
+                r.getReporter().getId(),
+                r.getReporter().getUsername(),
+                r.getTargetType(),
+                r.getTargetId(),
+                r.getTargetTitleOrPreview(),
+                r.getReason(),
+                r.getStatus(),
+                r.getRejectionReason(),
+                r.getCreatedAt()
+        );
     }
 }

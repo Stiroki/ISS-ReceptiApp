@@ -35,15 +35,24 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(req -> {
                     CorsConfiguration cfg = new CorsConfiguration();
-                    cfg.setAllowedOrigins(List.of("http://localhost:4200", "*"));
+                    cfg.setAllowedOrigins(List.of("http://localhost:4200"));
                     cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
                     cfg.setAllowedHeaders(List.of("*"));
+                    cfg.setAllowCredentials(true);
                     return cfg;
                 }))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/**", "/uploads/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/users/**", "/api/recipes/**", "/api/catalogs/**", "/api/ingredients", "/api/ingredients/**").permitAll()
+                        .requestMatchers("/api/auth/**", "/uploads/**", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/users/**",
+                                "/api/recipes/**",
+                                "/api/catalogs/**",
+                                "/api/catalog/**",
+                                "/api/admin/catalogs/**",
+                                "/api/ingredients",
+                                "/api/ingredients/**"
+                        ).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )

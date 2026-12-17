@@ -1,6 +1,6 @@
 package com.ftn.iss.recepti.exception;
 
-import org.springframework.dao.DataIntegrityViolationException;
+import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.AccessDeniedException;
@@ -30,9 +30,9 @@ public class GlobalExceptionHandler {
         return buildProblem(HttpStatus.CONFLICT, msg);
     }
 
-    @ExceptionHandler({ForbiddenOperationException.class, AccessDeniedException.class})
-    public ProblemDetail handleForbidden(RuntimeException ex) {
-        String msg = (ex instanceof ForbiddenOperationException && ex.getMessage() != null)
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleForbidden(AccessDeniedException ex) {
+        String msg = (ex.getMessage() != null && !ex.getMessage().isBlank())
                 ? ex.getMessage()
                 : "Nemate dozvolu za ovu akciju.";
         return buildProblem(HttpStatus.FORBIDDEN, msg);
@@ -50,6 +50,11 @@ public class GlobalExceptionHandler {
                 .findFirst()
                 .orElse("Neispravni ulazni podaci.");
         return buildProblem(HttpStatus.BAD_REQUEST, msg);
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ProblemDetail handleConstraint(ConstraintViolationException ex) {
+        return buildProblem(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
     private ProblemDetail buildProblem(HttpStatus status, String message) {
