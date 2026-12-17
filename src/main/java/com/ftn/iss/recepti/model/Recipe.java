@@ -1,15 +1,23 @@
 package com.ftn.iss.recepti.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import org.hibernate.annotations.Fetch;
 import org.hibernate.annotations.FetchMode;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Entity
 @Table(name = "recipes")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class Recipe {
 
     @Id
@@ -50,7 +58,30 @@ public class Recipe {
     @Column(nullable = false)
     private Integer ratingsCount = 0;
 
-    @Column(nullable = false)
+    @Column(name = "origin_country")
+    private String country;
+
+    @Column(name = "origin_region")
+    private String region;
+
+    @Column(name = "origin_city")
+    private String city;
+
+    @Column(name = "origin_latitude")
+    private Double originLatitude;
+
+    @Column(name = "origin_longitude")
+    private Double originLongitude;
+
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "author_id", nullable = false)
+    private User author;
+
+    @Column(name = "author_region", nullable = false)
+    private String authorRegion;
+
+    @Column(name = "created_at", nullable = false)
+    @Builder.Default
     private LocalDateTime createdAt = LocalDateTime.now();
 
     @ManyToOne(optional = false)

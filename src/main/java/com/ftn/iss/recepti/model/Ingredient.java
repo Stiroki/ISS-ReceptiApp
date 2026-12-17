@@ -1,12 +1,20 @@
 package com.ftn.iss.recepti.model;
 
 import jakarta.persistence.*;
+import lombok.*;
+
 import java.util.HashSet;
 import java.util.Set;
 
 @Entity
 @Table(name = "ingredients")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class Ingredient {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -23,8 +31,20 @@ public class Ingredient {
     @ManyToOne(optional = false)
     private IngredientCategory category;
 
+    @Column(name = "default_unit")
     private String defaultUnit;
-    private boolean branded;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ingredient_type")
+    @Builder.Default
+    private IngredientType type = IngredientType.GENERIC;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean branded = false;
+
+    @Column(name = "brand_name")
+    private String brandName;
 
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
@@ -32,6 +52,7 @@ public class Ingredient {
             joinColumns = @JoinColumn(name = "ingredient_id"),
             inverseJoinColumns = @JoinColumn(name = "allergen_id")
     )
+    @Builder.Default
     private Set<Allergen> allergens = new HashSet<>();
 
     public Ingredient() {}
