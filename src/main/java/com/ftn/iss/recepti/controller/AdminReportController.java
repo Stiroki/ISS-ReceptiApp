@@ -1,6 +1,7 @@
 package com.ftn.iss.recepti.controller;
 
 import com.ftn.iss.recepti.dto.ReportDTOs.*;
+import com.ftn.iss.recepti.exception.BadRequestException;
 import com.ftn.iss.recepti.model.ReportStatus;
 import com.ftn.iss.recepti.service.ReportService;
 import jakarta.validation.Valid;
@@ -43,6 +44,9 @@ public class AdminReportController {
         if (req.status() == ReportStatus.PRIHVACENA) {
             return ResponseEntity.ok(reportService.acceptReport(id));
         }
-        return ResponseEntity.ok(reportService.rejectReport(id, req.rejectionReason()));
+        if (req.status() == ReportStatus.ODBIJENA) {
+            return ResponseEntity.ok(reportService.rejectReport(id, req.rejectionReason()));
+        }
+        throw new BadRequestException("Status moderacije mora biti PRIHVACENA ili ODBIJENA.");
     }
 }

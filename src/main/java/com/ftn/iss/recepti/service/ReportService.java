@@ -143,14 +143,14 @@ public class ReportService {
     }
 
     private User resolveReporter(Long explicitUserId) {
-        if (explicitUserId != null) {
-            return userRepo.findById(explicitUserId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Korisnik sa ID " + explicitUserId + " nije pronađen."));
-        }
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
             return userRepo.findByUsername(auth.getName())
                     .orElseThrow(() -> new ResourceNotFoundException("Korisnik '" + auth.getName() + "' nije pronađen."));
+        }
+        if (explicitUserId != null) {
+            return userRepo.findById(explicitUserId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Korisnik sa ID " + explicitUserId + " nije pronađen."));
         }
         return userRepo.findByUsername("marko_kuvar")
                 .orElseGet(() -> userRepo.findAll().stream().findFirst()
