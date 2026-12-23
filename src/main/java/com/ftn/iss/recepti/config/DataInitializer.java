@@ -8,6 +8,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -54,7 +56,7 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
-        // 1. Korisnici
+        // 1. Korisnici (ROLE_ADMIN i ROLE_USER)
         User milana = userRepo.findByUsername("milana_chef").orElseGet(() -> {
             User u = new User();
             u.setUsername("milana_chef");
@@ -79,42 +81,31 @@ public class DataInitializer implements CommandLineRunner {
             return userRepo.save(u);
         });
 
-        // 2. Šifarnici
-        if (recipeTypeRepo.count() == 0) {
-            recipeTypeRepo.saveAll(List.of(
-                    new RecipeType("Doručak"),
-                    new RecipeType("Ručak"),
-                    new RecipeType("Večera"),
-                    new RecipeType("Desert")
-            ));
-        }
+        // 2. Šifarnici (bez duplikata na create i update)
+        Set<String> existingRecipeTypes = recipeTypeRepo.findAll().stream()
+                .map(RecipeType::getName)
+                .filter(name -> name != null)
+                .map(String::toLowerCase)
+                .collect(Collectors.toSet());
+        ensureRecipeType(existingRecipeTypes, "Doručak");
+        ensureRecipeType(existingRecipeTypes, "Ručak");
+        ensureRecipeType(existingRecipeTypes, "Večera");
+        ensureRecipeType(existingRecipeTypes, "Desert");
 
-        if (mealTypeRepo.count() == 0) {
-            mealTypeRepo.saveAll(List.of(
-                    new MealType("Doručak"),
-                    new MealType("Ručak"),
-                    new MealType("Večera"),
-                    new MealType("Užina")
-            ));
-        }
+        MealType dorucak = getOrCreateMealType("Doručak");
+        MealType rucak = getOrCreateMealType("Ručak");
+        getOrCreateMealType("Večera");
+        MealType uzina = getOrCreateMealType("Užina");
 
-        if (dishTypeRepo.count() == 0) {
-            dishTypeRepo.saveAll(List.of(
-                    new DishType("Glavno jelo"),
-                    new DishType("Desert"),
-                    new DishType("Predjelo"),
-                    new DishType("Čorba")
-            ));
-        }
+        DishType glavnoJelo = getOrCreateDishType("Glavno jelo");
+        DishType desert = getOrCreateDishType("Desert");
+        DishType predjelo = getOrCreateDishType("Predjelo");
+        getOrCreateDishType("Čorba");
 
-        if (dietTypeRepo.count() == 0) {
-            dietTypeRepo.saveAll(List.of(
-                    new DietType("Standardna"),
-                    new DietType("Vegetarijanska"),
-                    new DietType("Veganska"),
-                    new DietType("Bez glutena")
-            ));
-        }
+        DietType standardna = getOrCreateDietType("Standardna");
+        DietType vegetarijanska = getOrCreateDietType("Vegetarijanska");
+        getOrCreateDietType("Veganska");
+        getOrCreateDietType("Bez glutena");
 
         IngredientCategory mlecni = getOrCreateCategory("Mlečni proizvodi");
         IngredientCategory zitarice = getOrCreateCategory("Žitarice i brašna");
@@ -128,9 +119,11 @@ public class DataInitializer implements CommandLineRunner {
         Allergen jajaAlergen = getOrCreateAllergen("Jaja");
         Allergen orasastiAlergen = getOrCreateAllergen("Orašasti plodovi");
 
-        // 3. Namirnice (dodaje one koje nedostaju)
+        // 3. Namirnice (10 kom: 3 BRANDED + 7 GENERIC)
         Set<String> existingNames = ingredientRepo.findAll().stream()
-                .map(i -> i.getName().toLowerCase())
+                .map(Ingredient::getName)
+                .filter(name -> name != null)
+                .map(String::toLowerCase)
                 .collect(Collectors.toSet());
 
         Ingredient mleko = ensureIngredient(existingNames, "Moja Kravica mleko", IngredientType.BRANDED, "Imlek", "mililitar", mlecni, Set.of(laktoza));
@@ -144,21 +137,19 @@ public class DataInitializer implements CommandLineRunner {
         Ingredient gaudaSir = ensureIngredient(existingNames, "President Gauda sir", IngredientType.BRANDED, "President", "gram", mlecni, Set.of(laktoza));
         Ingredient orah = ensureIngredient(existingNames, "Orah jezgro", IngredientType.GENERIC, null, "gram", orasasti, Set.of(orasastiAlergen));
 
-        // 4. Recepti
-        if (recipeRepo.count() == 0) {
-            MealType rucak = mealTypeRepo.findByNameIgnoreCase("Ručak").orElseThrow();
-            MealType uzina = mealTypeRepo.findByNameIgnoreCase("Užina").orElseThrow();
-            DishType glavnoJelo = dishTypeRepo.findByNameIgnoreCase("Glavno jelo").orElseThrow();
-            DishType desert = dishTypeRepo.findByNameIgnoreCase("Desert").orElseThrow();
-            DietType standardna = dietTypeRepo.findByNameIgnoreCase("Standardna").orElseThrow();
-
-            Recipe piletina = new Recipe();
-            piletina.setTitle("Sočni pileći file sa paradajzom i sirom");
+        // 4. Recepti (3 kompletna recepta sa različitim PreparationType vrednostima)
+        String piletinaTitle = "Sočni pileći file sa paradajzom i sirom";
+        Recipe piletina = findRecipeByTitle(piletinaTitle);
+        if (piletina == null) {
+            piletina = new Recipe();
+            piletina.setTitle(piletinaTitle);
             piletina.setStory("Brz i lagan ručak iz tiganja sa aromatičnim paradajzom i topljenim sirom.");
             piletina.setDefaultPortions(2);
             piletina.setTotalDurationMinutes(30);
             piletina.setMainImageUrl("https://images.unsplash.com/photo-1604908176997-125f25cc6f3d?w=800");
-            piletina.setAdditionalImages(List.of("https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?w=800"));
+            piletina.setAdditionalImages(new ArrayList<>(List.of(
+                    "https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?w=800"
+            )));
             piletina.setCountry("Srbija");
             piletina.setRegion("Vojvodina");
             piletina.setCity("Novi Sad");
@@ -181,10 +172,14 @@ public class DataInitializer implements CommandLineRunner {
             piletina.addStep(createStep(1, "Priprema mesa", "Isecite pileći file na šnicle i začinite solju po ukusu.", PreparationType.BEZ_TERMICKE_OBRADE, null));
             piletina.addStep(createStep(2, "Prženje piletine", "Zagrejte maslinovo ulje u tiganju i propržite šnicle sa obe strane dok ne porumene.", PreparationType.PRZENJE, 15));
             piletina.addStep(createStep(3, "Zapečenje sa paradajzom i sirom", "Preko mesa poređajte kolutove paradajza i rendani gauda sir, pa kratko zapecite.", PreparationType.PECENJE, 10));
-            recipeRepo.save(piletina);
+            piletina = recipeRepo.save(piletina);
+        }
 
-            Recipe kolac = new Recipe();
-            kolac.setTitle("Brzi kremasti kolač sa mlevenom Plazmom i orasima");
+        String kolacTitle = "Brzi kremasti kolač sa mlevenom Plazmom i orasima";
+        Recipe kolac = findRecipeByTitle(kolacTitle);
+        if (kolac == null) {
+            kolac = new Recipe();
+            kolac.setTitle(kolacTitle);
             kolac.setStory("Domaći desert koji se priprema za manje od 25 minuta.");
             kolac.setDefaultPortions(6);
             kolac.setTotalDurationMinutes(25);
@@ -210,49 +205,126 @@ public class DataInitializer implements CommandLineRunner {
 
             kolac.addStep(createStep(1, "Kuvanje krema", "Umutite jaja sa brašnom i zakuvajte u toplom Moja Kravica mleku uz stalno mešanje.", PreparationType.KUVANJE, 10));
             kolac.addStep(createStep(2, "Spajanje sa Plazmom", "U topao krem umešajte mlevenu Plazmu i seckane orahe, pa oblikujte u kalupu.", PreparationType.BEZ_TERMICKE_OBRADE, null));
-            recipeRepo.save(kolac);
+            kolac = recipeRepo.save(kolac);
         }
 
-        // 5. Prijave
-        if (reportRepo.count() == 0) {
-            List<Recipe> allRecipes = recipeRepo.findAll();
-            if (!allRecipes.isEmpty()) {
-                Recipe first = allRecipes.get(0);
-                Recipe second = allRecipes.size() > 1 ? allRecipes.get(1) : first;
+        String omletTitle = "Domaći proteinski omlet sa sirom i paradajzom";
+        Recipe omlet = findRecipeByTitle(omletTitle);
+        if (omlet == null) {
+            omlet = new Recipe();
+            omlet.setTitle(omletTitle);
+            omlet.setStory("Jednostavan doručak gotov za manje od 15 minuta.");
+            omlet.setDefaultPortions(1);
+            omlet.setTotalDurationMinutes(12);
+            omlet.setMainImageUrl("https://images.unsplash.com/photo-1510693206972-df098062cb71?w=800");
+            omlet.setCountry("Srbija");
+            omlet.setRegion("Vojvodina");
+            omlet.setCity("Novi Sad");
+            omlet.setOriginLatitude(45.2671);
+            omlet.setOriginLongitude(19.8335);
+            omlet.setAverageRating(4.6);
+            omlet.setRatingsCount(7);
+            omlet.setCreatedAt(LocalDateTime.now().minusDays(3));
+            omlet.setAuthor(marko);
+            omlet.setMealType(dorucak);
+            omlet.setDishType(predjelo);
+            omlet.setDietType(vegetarijanska);
 
-                Report r1 = new Report();
-                r1.setReporter(marko);
-                r1.setTargetType(ReportTargetType.RECIPE);
-                r1.setTargetId(second.getId());
-                r1.setTargetTitleOrPreview("Recept: " + second.getTitle());
-                r1.setReason("Navedena količina mleka ne odgovara prikazanoj gustini fila na fotografiji.");
-                r1.setStatus(ReportStatus.NOVA);
-                r1.setCreatedAt(LocalDateTime.now().minusHours(5));
+            omlet.addIngredient(new RecipeIngredient(omlet, jaja, 3.0, "komad", false));
+            omlet.addIngredient(new RecipeIngredient(omlet, gaudaSir, 50.0, "gram", false));
+            omlet.addIngredient(new RecipeIngredient(omlet, paradajz, 1.0, "komad", false));
+            omlet.addIngredient(new RecipeIngredient(omlet, maslinovoUlje, 1.0, "kašika", false));
+            omlet.addIngredient(new RecipeIngredient(omlet, so, null, "po ukusu", false));
 
-                Report r2 = new Report();
-                r2.setReporter(milana);
-                r2.setTargetType(ReportTargetType.IMAGE);
-                r2.setTargetId(first.getId());
-                r2.setTargetTitleOrPreview("Slika recepta: " + first.getTitle());
-                r2.setReason("Dodatna fotografija nije dovoljno oštra i sadrži vodeni žig.");
-                r2.setStatus(ReportStatus.NOVA);
-                r2.setCreatedAt(LocalDateTime.now().minusHours(2));
-
-                reportRepo.saveAll(List.of(r1, r2));
-            }
+            omlet.addStep(createStep(1, "Priprema smese", "Umutite jaja sa solju i sitno naseckajte paradajz.", PreparationType.BEZ_TERMICKE_OBRADE, null));
+            omlet.addStep(createStep(2, "Prženje omleta", "Zagrejte maslinovo ulje i ispecite omlet na srednjoj vatri uz dodavanje sira.", PreparationType.PRZENJE, 6));
+            omlet.addStep(createStep(3, "Serviranje", "Ostavite kratko da se sir poveže, preklopite i poslužite uz paradajz.", PreparationType.OSTALO, 2));
+            omlet = recipeRepo.save(omlet);
         }
+
+        // 5. Prijave (NOVA, PRIHVACENA, ODBIJENA sa rejectionReason)
+        Set<ReportStatus> existingStatuses = reportRepo.findAll().stream()
+                .map(Report::getStatus)
+                .filter(status -> status != null)
+                .collect(Collectors.toSet());
+
+        List<Report> reportsToSave = new ArrayList<>();
+
+        if (!existingStatuses.contains(ReportStatus.NOVA)) {
+            Report rNova = new Report();
+            rNova.setReporter(marko);
+            rNova.setTargetType(ReportTargetType.RECIPE);
+            rNova.setTargetId(kolac.getId());
+            rNova.setTargetTitleOrPreview("Recept: " + kolac.getTitle());
+            rNova.setReason("Navedena količina mleka ne odgovara prikazanoj gustini fila na fotografiji.");
+            rNova.setStatus(ReportStatus.NOVA);
+            rNova.setCreatedAt(LocalDateTime.now().minusHours(5));
+            reportsToSave.add(rNova);
+        }
+
+        if (!existingStatuses.contains(ReportStatus.PRIHVACENA)) {
+            Report rPrihvacena = new Report();
+            rPrihvacena.setReporter(milana);
+            rPrihvacena.setTargetType(ReportTargetType.IMAGE);
+            rPrihvacena.setTargetId(piletina.getId());
+            rPrihvacena.setTargetTitleOrPreview("Slika recepta: " + piletina.getTitle());
+            rPrihvacena.setReason("Dodatna fotografija je sadržala neadekvatan tekst i uklonjena je nakon pregleda.");
+            rPrihvacena.setStatus(ReportStatus.PRIHVACENA);
+            rPrihvacena.setCreatedAt(LocalDateTime.now().minusDays(1));
+            reportsToSave.add(rPrihvacena);
+        }
+
+        if (!existingStatuses.contains(ReportStatus.ODBIJENA)) {
+            Report rOdbijena = new Report();
+            rOdbijena.setReporter(marko);
+            rOdbijena.setTargetType(ReportTargetType.IMAGE);
+            rOdbijena.setTargetId(omlet.getId());
+            rOdbijena.setTargetTitleOrPreview("Slika recepta: " + omlet.getTitle());
+            rOdbijena.setReason("Dodatna fotografija nije dovoljno oštra i sadrži vodeni žig.");
+            rOdbijena.setStatus(ReportStatus.ODBIJENA);
+            rOdbijena.setRejectionReason("Fotografija je dovoljno oštra i ne sadrži vodeni žig; prijava nije osnovana.");
+            rOdbijena.setCreatedAt(LocalDateTime.now().minusDays(2));
+            reportsToSave.add(rOdbijena);
+        }
+
+        if (!reportsToSave.isEmpty()) {
+            reportRepo.saveAll(reportsToSave);
+        }
+    }
+
+    private void ensureRecipeType(Set<String> existingNames, String name) {
+        if (existingNames.contains(name.toLowerCase())) {
+            return;
+        }
+        recipeTypeRepo.save(new RecipeType(name));
+        existingNames.add(name.toLowerCase());
+    }
+
+    private MealType getOrCreateMealType(String name) {
+        return mealTypeRepo.findByNameIgnoreCase(name)
+                .orElseGet(() -> mealTypeRepo.save(new MealType(name)));
+    }
+
+    private DishType getOrCreateDishType(String name) {
+        return dishTypeRepo.findByNameIgnoreCase(name)
+                .orElseGet(() -> dishTypeRepo.save(new DishType(name)));
+    }
+
+    private DietType getOrCreateDietType(String name) {
+        return dietTypeRepo.findByNameIgnoreCase(name)
+                .orElseGet(() -> dietTypeRepo.save(new DietType(name)));
     }
 
     private IngredientCategory getOrCreateCategory(String name) {
         return categoryRepo.findAll().stream()
-                .filter(c -> c.getName().equalsIgnoreCase(name))
+                .filter(c -> c.getName() != null && c.getName().equalsIgnoreCase(name))
                 .findFirst()
                 .orElseGet(() -> categoryRepo.save(new IngredientCategory(name)));
     }
 
     private Allergen getOrCreateAllergen(String name) {
         return allergenRepo.findAll().stream()
-                .filter(a -> a.getName().equalsIgnoreCase(name))
+                .filter(a -> a.getName() != null && a.getName().equalsIgnoreCase(name))
                 .findFirst()
                 .orElseGet(() -> allergenRepo.save(new Allergen(name)));
     }
@@ -261,7 +333,7 @@ public class DataInitializer implements CommandLineRunner {
                                         String brand, String unit, IngredientCategory category, Set<Allergen> allergens) {
         if (existingNames.contains(name.toLowerCase())) {
             return ingredientRepo.findAll().stream()
-                    .filter(i -> i.getName().equalsIgnoreCase(name))
+                    .filter(i -> i.getName() != null && i.getName().equalsIgnoreCase(name))
                     .findFirst()
                     .orElseThrow();
         }
@@ -271,10 +343,17 @@ public class DataInitializer implements CommandLineRunner {
         ing.setBrand(brand);
         ing.setDefaultUnit(unit);
         ing.setCategory(category);
-        ing.setAllergens(allergens);
+        ing.setAllergens(new HashSet<>(allergens));
         Ingredient saved = ingredientRepo.save(ing);
         existingNames.add(name.toLowerCase());
         return saved;
+    }
+
+    private Recipe findRecipeByTitle(String title) {
+        return recipeRepo.findAll().stream()
+                .filter(r -> r.getTitle() != null && r.getTitle().equalsIgnoreCase(title))
+                .findFirst()
+                .orElse(null);
     }
 
     private PreparationStep createStep(int order, String title, String desc,
