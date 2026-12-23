@@ -195,29 +195,27 @@ public class RecipeManagementService {
     }
 
     private void verifyRecipeOwnership(Recipe recipe, Long explicitAuthorId) {
-        if (explicitAuthorId != null) {
-            if (!Objects.equals(recipe.getAuthor().getId(), explicitAuthorId)) {
-                throw new AccessDeniedException("Nemate dozvolu da menjate ili brišete tuđi recept.");
-            }
-            return;
-        }
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
             if (!Objects.equals(recipe.getAuthor().getUsername(), auth.getName())) {
                 throw new AccessDeniedException("Nemate dozvolu da menjate ili brišete tuđi recept.");
             }
+            return;
+        }
+        if (explicitAuthorId != null && !Objects.equals(recipe.getAuthor().getId(), explicitAuthorId)) {
+            throw new AccessDeniedException("Nemate dozvolu da menjate ili brišete tuđi recept.");
         }
     }
 
     private User resolveCurrentOrGivenUser(Long explicitUserId) {
-        if (explicitUserId != null) {
-            return userRepo.findById(explicitUserId)
-                    .orElseThrow(() -> new ResourceNotFoundException("Korisnik sa ID " + explicitUserId + " nije pronađen."));
-        }
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
             return userRepo.findByUsername(auth.getName())
                     .orElseThrow(() -> new ResourceNotFoundException("Korisnik '" + auth.getName() + "' nije pronađen."));
+        }
+        if (explicitUserId != null) {
+            return userRepo.findById(explicitUserId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Korisnik sa ID " + explicitUserId + " nije pronađen."));
         }
         return userRepo.findByUsername("marko_kuvar")
                 .orElseGet(() -> userRepo.findAll().stream().findFirst()
@@ -237,6 +235,11 @@ public class RecipeManagementService {
             if (!durationOptional && (step.durationMinutes() == null || step.durationMinutes() <= 0)) {
                 throw new BadRequestException(
                         "Korak " + (i + 1) + " (" + step.title() + ") zahteva vreme trajanja veće od 0 minuta."
+                );
+            }
+            if (durationOptional && step.durationMinutes() != null && step.durationMinutes() < 0) {
+                throw new BadRequestException(
+                        "Korak " + (i + 1) + " (" + step.title() + ") ne može imati negativno vreme trajanja."
                 );
             }
         }
